@@ -3074,7 +3074,7 @@ bool EffectChain::isNonOffloadableEnabled_l() const
     return false;
 }
 
-void EffectChain::setThread(const sp<IAfThreadBase>& thread)
+void EffectChain::setThread(const sp<IAfThreadBase>& thread, bool spatialized)
 {
     if (thread != nullptr) {
         mStrategy = thread->getStrategyForStream(AUDIO_STREAM_MUSIC, /* uid= */ 0);
@@ -3083,6 +3083,7 @@ void EffectChain::setThread(const sp<IAfThreadBase>& thread)
                 thread->frameCount();
     }
     audio_utils::lock_guard _l(mutex());
+    mSpatialized = spatialized;
     mEffectCallback->setThread(thread);
 }
 
@@ -3270,7 +3271,6 @@ uint32_t EffectChain::EffectCallback::sampleRate() const {
 
 audio_channel_mask_t EffectChain::EffectCallback::inChannelMask(int id) const
 NO_THREAD_SAFETY_ANALYSIS
-// calling function 'hasAudioSession_l' requires holding mutex 'ThreadBase_Mutex' exclusively
 // calling function 'isFirstEffect_l' requires holding mutex 'EffectChain_Mutex' exclusively
 {
     const sp<IAfThreadBase> t = thread().promote();
@@ -3292,12 +3292,7 @@ NO_THREAD_SAFETY_ANALYSIS
                 return t->channelMask();
             }
         } else if (!audio_is_global_session(c->sessionId())) {
-            if ((t->hasAudioSession_l(c->sessionId())
-                    & IAfThreadBase::SPATIALIZED_SESSION) != 0) {
-                return t->mixerChannelMask();
-            } else {
-                return t->channelMask();
-            }
+            return c->isSpatialized() ? t->mixerChannelMask() : t->channelMask();
         } else {
             return t->channelMask();
         }
@@ -3311,8 +3306,6 @@ uint32_t EffectChain::EffectCallback::inChannelCount(int id) const {
 }
 
 audio_channel_mask_t EffectChain::EffectCallback::outChannelMask() const
-NO_THREAD_SAFETY_ANALYSIS
-// calling function 'hasAudioSession_l' requires holding mutex 'ThreadBase_Mutex' exclusively
 {
     const sp<IAfThreadBase> t = thread().promote();
     if (t == nullptr) {
@@ -3325,12 +3318,7 @@ NO_THREAD_SAFETY_ANALYSIS
 
     if (mThreadType == IAfThreadBase::SPATIALIZER) {
         if (!audio_is_global_session(c->sessionId())) {
-            if ((t->hasAudioSession_l(c->sessionId())
-                    & IAfThreadBase::SPATIALIZED_SESSION) != 0) {
-                return t->mixerChannelMask();
-            } else {
-                return t->channelMask();
-            }
+            return c->isSpatialized() ? t->mixerChannelMask() : t->channelMask();
         } else {
             return (c->sessionId() == AUDIO_SESSION_OUTPUT_MIX) ? t->mixerChannelMask()
                                                                 : t->channelMask();
